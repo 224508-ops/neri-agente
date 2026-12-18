@@ -4,6 +4,8 @@ import { askLLM } from "@/lib/llm";
 import { cleanFields, REQUIRED } from "@/lib/fields";
 import { buildSystemPrompt } from "@/lib/prompt";
 import { buildQuote } from "@/lib/quote";
+import { after } from "next/server";
+import { sendConfirmation } from "@/lib/email";
 
 export const maxDuration = 30;
 const MAX_MSGS = 40;
@@ -80,6 +82,7 @@ async function handle(req: Request) {
   const update: any = { ...fields, last_activity_at: new Date().toISOString() };
   let reply = String(out.reply ?? "").slice(0, 1500);
   let status = session.status;
+  let quoteText: string | null = null;
 
   const nombreProd = String(merged.producto_interes ?? "").toLowerCase();
   const product = (products ?? []).find((p: any) => p.name.toLowerCase() === nombreProd);
@@ -118,6 +121,23 @@ async function handle(req: Request) {
     session_id: session.id, role: "assistant", content: reply, latency_ms: now.getTime() - t0,
   });
   await sb.from("sessions").update(update).eq("id", session.id);
+
+  // Correo de confirmación: se envía DESPUÉS de responder, sin afectar los tiempos medidos
+  if ((update.quote_issued_at || update.escalated) && !session.email_sent_at && merged.correo) {
+  after(async () => {
+    try {
+      await sendConfirmation(merged, quoteText);
+      await sb.from("sessions")
+        .update({ email_sent_at: new Date().toISOString(), email_error: null })
+        .eq("id", session.id);
+    } catch (e: any) {
+      console.error("email error:", e);
+      await sb.from("sessions")
+        .update({ email_error: String(e?.message ?? e).slice(0, 300) })
+        .eq("id", session.id);
+    }
+  });
+}
 
   return NextResponse.json({ sessionId: session.id, reply, status });
 }
