@@ -9,21 +9,42 @@ export const maxDuration = 30;
 const MAX_MSGS = 40;
 
 export async function POST(req: Request) {
+  try {
+    return await handle(req);
+  } catch (e) {
+    console.error("chat error:", e);
+    return NextResponse.json(
+      { error: "server_error", reply: "Tuve un inconveniente técnico. Intenta nuevamente en unos segundos." },
+      { status: 500 }
+    );
+  }
+}
+
+async function handle(req: Request) {
+
   const t0 = Date.now();
-  const { sessionId, message, isTest } = await req.json();
+
+  let body: any;
+  try { body = await req.json(); }
+  catch { return NextResponse.json({ error: "invalid_json" }, { status: 400 }); }
+  const { sessionId, message, isTest } = body;
+
+
   const text = String(message ?? "").trim().slice(0, 1000);
   if (!text) return NextResponse.json({ error: "empty" }, { status: 400 });
 
-  // 1) Sesión (el primer mensaje del usuario marca first_user_msg_at)
+  // 1) Sesión
   let session: any = null;
   if (sessionId) {
     const r = await sb.from("sessions").select("*").eq("id", sessionId).maybeSingle();
+    if (r.error) throw new Error("Supabase select sessions: " + r.error.message);
     session = r.data;
   }
   if (!session) {
     const r = await sb.from("sessions")
       .insert({ is_test: !!isTest, first_user_msg_at: new Date(t0).toISOString() })
       .select().single();
+    if (r.error) throw new Error("Supabase insert sessions: " + r.error.message);
     session = r.data;
   }
 

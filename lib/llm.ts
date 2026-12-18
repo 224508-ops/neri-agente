@@ -11,6 +11,7 @@ export async function askLLM(
   const r = await client.chat.completions.create({
     model: process.env.LLM_MODEL!,
     temperature: 0.2,
+    reasoning_effort: "low",
     response_format: { type: "json_object" },
     messages: [{ role: "system", content: system }, ...history],
   });
