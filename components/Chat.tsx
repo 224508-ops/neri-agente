@@ -9,6 +9,47 @@ const HELLO: Msg = {
     "Al continuar aceptas el uso de tus datos para responder tu consulta.",
 };
 
+function renderLinkifiedText(text: string, isUser: boolean): ReactNode {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRegex);
+
+  return parts.map((part, i) => {
+    if (!part.startsWith("http://") && !part.startsWith("https://")) {
+      return <span key={i}>{part}</span>;
+    }
+
+    // Separa signos de puntuación finales que no suelen formar parte del URL
+    const match = part.match(/^(.*?)([.,;:!?)]*)$/);
+    const rawUrl = match?.[1] ?? part;
+    const trailing = match?.[2] ?? "";
+
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        return <span key={i}>{part}</span>;
+      }
+      return (
+        <span key={i}>
+          <a
+            href={parsed.toString()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={
+              "underline break-all " +
+              (isUser ? "text-sky-200 hover:text-white" : "text-blue-700 hover:text-blue-900")
+            }
+          >
+            {parsed.toString()}
+          </a>
+          {trailing}
+        </span>
+      );
+    } catch {
+      return <span key={i}>{part}</span>;
+    }
+  });
+}
+
 export default function Chat() {
   const [msgs, setMsgs] = useState<Msg[]>([HELLO]);
   const [input, setInput] = useState("");
@@ -43,14 +84,21 @@ export default function Chat() {
     <div className="flex h-screen flex-col bg-white text-sm text-neutral-900">
       <header className="bg-neutral-900 p-3 font-semibold text-white">Asistente Neri</header>
       <div className="flex-1 space-y-2 overflow-y-auto p-3">
-        {msgs.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "text-right" : ""}>
-            <span className={"inline-block max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-left " +
-              (m.role === "user" ? "bg-neutral-900 text-white" : "bg-neutral-100")}>
-              {m.content}
-            </span>
-          </div>
-        ))}
+        {msgs.map((m, i) => {
+          const isUser = m.role === "user";
+          return (
+            <div key={i} className={isUser ? "text-right" : ""}>
+              <span
+                className={
+                  "inline-block max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-left " +
+                  (isUser ? "bg-neutral-900 text-white" : "bg-neutral-100")
+                }
+              >
+                {renderLinkifiedText(m.content, isUser)}
+              </span>
+            </div>
+          );
+        })}
         {busy && <div className="text-neutral-400">Escribiendo…</div>}
         <div ref={end} />
       </div>
